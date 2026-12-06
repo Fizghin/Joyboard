@@ -7,7 +7,11 @@ android {
     namespace 'com.joyboard.notchisland'
     // Compiled against the newest platform because current AndroidX requires it. The target is
     // 36, the level Play requires — see README "Target SDK" for the behaviour changes involved.
-    compileSdk 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 0
+        }
+    }
 
     defaultConfig {
         applicationId "com.joyboard.notchisland"
