@@ -6,6 +6,11 @@ import android.content.Intent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.RecognitionListener
+import android.content.pm.PackageManager
+import android.os.Build
+import android.Manifest
 import android.widget.*
 import android.text.InputType
 import android.security.keystore.KeyGenParameterSpec
@@ -31,6 +36,63 @@ class VoiceActivity : Activity() {
     private lateinit var runButton: Button
     private lateinit var status: TextView
     private var job: Job? = null
+    private var recognizer: SpeechRecognizer? = null
+    private var listening = false
+    private var prefix = ""
+    private lateinit var wave: ProgressBar
+    private lateinit var speakButton: Button
+    private fun endListening() {
+        listening = false
+        wave.progress = 0
+        speakButton.text = "Speak"
+        recognizer?.destroy()
+        recognizer = null
+    }
+    private fun startVoice() {
+        if (listening) { recognizer?.stopListening(); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 43)
+            return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this) &&
+            !(Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this))) {
+            status.text = "No recognition provider available"; return
+        }
+        try {
+            prefix = input.text.toString().trim()
+            if (prefix.isNotEmpty()) prefix += " "
+            val local = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+            val r = if (local) SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+                else SpeechRecognizer.createSpeechRecognizer(this)
+            recognizer = r
+            r.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) { status.text = if (local) "Listening on device…" else "Listening via Android provider…" }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(rmsdB: Float) { wave.progress = ((rmsdB + 2f) * 8f).toInt().coerceIn(0, 100) }
+                override fun onBufferReceived(buffer: ByteArray?) {}
+                override fun onEndOfSpeech() { status.text = "Transcribing…" }
+                override fun onError(error: Int) { endListening(); status.text = "Speech recognition ended ($error). Text retained." }
+                override fun onResults(results: Bundle?) {
+                    results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { input.setText(prefix + it) }
+                    endListening(); status.text = "Transcript ready"
+                }
+                override fun onPartialResults(partialResults: Bundle?) {
+                    partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let { input.setText(prefix + it) }
+                }
+                override fun onEvent(eventType: Int, params: Bundle?) {}
+            })
+            listening = true
+            speakButton.text = "Stop"
+            r.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, local))
+        } catch (e: Exception) { endListening(); status.text = "Speech recognition unavailable" }
+    }
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 43 && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startVoice()
+    }
     private val prefs get() = getSharedPreferences("voice_nim", MODE_PRIVATE)
     private fun secret(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -81,13 +143,8 @@ class VoiceActivity : Activity() {
             body.addView(this)
         }
         input = EditText(this).apply { hint = "Transcript or instruction"; minLines = 3; body.addView(this) }
-        button("Speak") {
-            try {
-                startActivityForResult(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true), 42)
-            } catch (e: Exception) { status.text = "Speech recognition unavailable. Type instead." }
-        }
+        wave = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; body.addView(this) }
+        speakButton = button("Speak") { startVoice() }
         runButton = button("Process") { process() }
         button("Cancel") { job?.cancel(); runButton.isEnabled = true; status.text = "Cancelled" }
         status = TextView(this).also { body.addView(it) }
@@ -103,6 +160,7 @@ class VoiceActivity : Activity() {
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, output.text.toString()), "Share text"))
         }
         setContentView(ScrollView(this).apply { addView(body) })
+        if (intent.getBooleanExtra("start_voice", false)) body.post { if (!isFinishing) startVoice() }
     }
     @Deprecated("Activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -157,5 +215,6 @@ class VoiceActivity : Activity() {
             return JSONObject(response).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
         } finally { connection.disconnect() }
     }
-    override fun onDestroy() { scope.cancel(); super.onDestroy() }
+    override fun onStop() { if (listening) endListening(); super.onStop() }
+    override fun onDestroy() { recognizer?.destroy(); scope.cancel(); super.onDestroy() }
 }
