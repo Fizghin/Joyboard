@@ -61,6 +61,8 @@
                 android:resource="@xml/shortcuts" />
         </activity>
 
+        <activity android:name=".VoiceActivity" android:exported="false" android:label="Notch Voice" />
+
         <activity
             android:name=".CalibrationActivity"
             android:exported="false"
