@@ -672,7 +672,13 @@ internal class IslandPanels(
         }
         if (right.isNotEmpty()) top.addView(right)
         into.addView(top)
-
+        into.addView(widgets.pillButton("Voice • NVIDIA", accent, Emphasis.TINTED) {
+            runCatching {
+                context.startActivity(android.content.Intent(context, com.joyboard.notchisland.VoiceActivity::class.java)
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra("start_voice", true))
+            }
+        })
         if (host.settings.quickTimers && host.settings.featureTimer) into.addView(buildQuickTimers(accent))
         into.addView(buildBrightnessRow(accent).also {
             (it.layoutParams as LinearLayout.LayoutParams).topMargin = 10.dp
