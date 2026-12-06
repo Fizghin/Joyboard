@@ -1,6 +1,8 @@
 package com.joyboard.notchisland
 
 import android.Manifest
+import android.content.Intent
+import androidx.compose.ui.platform.LocalContext
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -136,6 +138,7 @@ private fun NotchIslandApp(
     status: String?,
     onStatusShown: () -> Unit,
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(status) {
@@ -180,6 +183,9 @@ private fun NotchIslandApp(
                 },
                 actions = {
                     if (!isSubScreen) {
+                        IconButton(onClick = { context.startActivity(Intent(context, VoiceActivity::class.java)) }) {
+                            Icon(Icons.Outlined.Bolt, contentDescription = "Notch Voice")
+                        }
                         IconButton(onClick = { navController.navigate("about") }) {
                             Icon(Icons.Default.Info, contentDescription = stringResource(R.string.about))
                         }
