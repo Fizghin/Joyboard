@@ -159,8 +159,21 @@ class VoiceActivity : Activity() {
             if (output.text.isNotBlank()) startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND)
                 .setType("text/plain").putExtra(Intent.EXTRA_TEXT, output.text.toString()), "Share text"))
         }
+        if (intent.action == Intent.ACTION_PROCESS_TEXT) {
+            input.setText(intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT)?.toString().orEmpty())
+            mode.setSelection(5)
+            if (!intent.getBooleanExtra(Intent.EXTRA_PROCESS_TEXT_READONLY, true)) {
+                button("Replace selected text") {
+                    if (output.text.isNotBlank()) {
+                        setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, output.text.toString()))
+                        finish()
+                    }
+                }
+            }
+        }
         setContentView(ScrollView(this).apply { addView(body) })
-        if (intent.getBooleanExtra("start_voice", false)) body.post { if (!isFinishing) startVoice() }
+        // An exported text-processing activity must never start recording from arbitrary intents.
+        if (intent.getBooleanExtra("start_voice", false)) status.text = "Tap Speak to begin dictation"
     }
     @Deprecated("Activity result callback")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
