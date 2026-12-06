@@ -26,8 +26,15 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-37'
+          packages: 'platform-tools'
           log-accepted-android-sdk-licenses: false
+
+      - name: Install Android API 37.0
+        shell: bash
+        run: |
+          sdkmanager --list
+          sdkmanager --channel=3 "platforms;android-37.0"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
 
       - uses: gradle/actions/setup-gradle@v4
 
